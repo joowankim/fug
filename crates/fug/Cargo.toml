@@ -1,0 +1,81 @@
+[package]
+name = "fug"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "fug"
+path = "src/main.rs"
+
+[features]
+# task e2e 통합 테스트 게이트 (구 fug-task-cli 에서 이전). `ANTHROPIC_API_KEY` 필요.
+live_anthropic = []
+
+[dependencies]
+# fug crates (path) — η-1 ~ η-2d 산출물의 첫 외부 호출자.
+fug-types = { path = "../fug-types" }
+fug-kernel = { path = "../fug-kernel" }
+fug-loop = { path = "../fug-loop" }
+fug-llm = { path = "../fug-llm", features = ["anthropic", "gemini", "openai"] }
+fug-jsonl-persister = { path = "../fug-jsonl-persister" }
+# FUG-63 — default 4 tool (bash / read / write / edit) 등록 자리. fug-tools 는
+# *tool impl 만* 책임 (chat / task 도메인 모름) — 본 crate 가 자기 ChatToolRegistry
+# 에 등록하는 helper (src/defaults.rs) 자리 보유.
+fug-tools = { path = "../fug-tools" }
+
+# workspace dep — tokio 의 rt-multi-thread / signal 은 binary runtime + ctrl-c
+# 용도. workspace Cargo.toml 의 tokio features 는 *변경 안 함* — 본 crate 의
+# crate-local features 확장만 — 다른 crate 의 cargo tree 출력 회귀 0.
+tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
+tokio-util = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+# 신규 dep — TUI + CLI parser + TOML config + XDG path + 시간 포맷.
+ratatui = { workspace = true }
+crossterm = { workspace = true }
+clap = { workspace = true }
+toml = { workspace = true }
+dirs = { workspace = true }
+chrono = { workspace = true }
+unicode-width = { workspace = true }
+
+# FUG-130 — 자체 OpenAI OAuth login flow (browser callback + device-code).
+# Application layer 책임 — fug-llm adapter 의존 추가 0 (D12 정합).
+#
+# reqwest — token endpoint / device-code endpoint 의 HTTP POST. fug-llm 과
+# 동일 backend (rustls) 로 cargo tree dedup.
+reqwest = { workspace = true }
+# base64 — PKCE S256 challenge / state 의 base64url 인코딩. fug-llm 의 JWT
+# 디코드 자리와 동일 dep — workspace dep 공유.
+base64 = { workspace = true }
+# webbrowser / rand / sha2 — FUG-130 D5 / D7 / D8.
+webbrowser = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+# FUG-54 — skill discovery 통합 test 의 tmpdir 격리 자리.
+tempfile = "3"
+# 구 fug-task-cli 에서 이전 — error / pick / defaults / task 의 parameterized test.
+rstest = "0.26"
+# FUG-68 — fug-tools::mcp::testing::{McpStubServer, spawn_stub_pair} 진입
+# 자리. dev-dep features = ["testing"] 활성 — production binary 무손 (cargo
+# 가 dev-dependencies feature 를 [dependencies] 측 자리에 propagate 0).
+fug-tools = { path = "../fug-tools", features = ["testing"] }
+# FUG-87 — drain_events_until 의 통합 test 가 broadcast-after-AgentEnd 시퀀스를
+# 명시적으로 조립하기 위한 stream! 매크로 자리. production binary 무손.
+async-stream = { workspace = true }
+# FUG-130 — openai_login::{device_code, browser_callback} 의 token endpoint /
+# device endpoint mock. fug-llm 의 wiremock 진입과 정합.
+wiremock = { workspace = true }
+# FUG-134 — env 를 조작하는 test (OPENAI_AUTH_MODE / *_API_KEY remove_var) 를
+# `#[serial]` 로 직렬화해 병렬 runner 의 process 전역 env race 차단.
+serial_test = "3"

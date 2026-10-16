@@ -1,0 +1,87 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/fug-types",
+    "crates/fug-kernel",
+    "crates/fug-loop",
+    "crates/fug-llm",
+    "crates/fug-jsonl-persister",
+    "crates/fug",
+    "crates/fug-tools",
+]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/joowankim/fug"
+authors = ["Joowan Kim <32446834+joowankim@users.noreply.github.com>"]
+
+[workspace.dependencies]
+# ζ-3 진입 — fug-kernel 의 행위 표면 (port trait + actor channel) 에 필요한 표준 의존.
+# adapter (Anthropic 등) 는 별도 crate — ground-truth § 4 외부 의존 격리.
+async-trait = "0.1"
+tokio = { version = "1", features = ["sync", "macros", "rt", "time", "fs", "io-util"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+futures = "0.3"
+async-stream = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# η-1 진입 — chat-mode 의 user-facing error (도구 등록 / channel 오류) 의
+# `Display` + `std::error::Error` boilerplate 제거. 기존 kernel-internal
+# error (ToolError, LlmError 등) 의 thiserror 진입은 별 chore PR.
+thiserror = "1"
+# η-2a 진입 — fug-anthropic-adapter 의 HTTP / SSE 의존. ground-truth § 4
+# 외부 의존 격리 — kernel / types / chat-mode 의 `cargo tree` 에 출현 0
+# 유지 (회귀 검증). rustls 백엔드 + minimal feature 로 native dep 제거.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+eventsource-stream = "0.2"
+# FUG-127 진입 — OpenAI ChatGPT subscription OAuth 의 JWT exp claim 디코드 +
+# auth.json 의 access_token expiry 판단. JWT 의 base64url payload 만 디코드
+# (서명 검증 미수행 — 본 디코드는 expiry 추출 한정).
+base64 = "0.22"
+# dev-only — adapter 의 e2e 통합 테스트가 실 Anthropic API 없이 SSE / HTTP
+# 변환을 회귀 검증.
+wiremock = "0.6"
+# dev-only — FUG-127 의 auth.rs file read test (`oauth_from_codex_auth` 의
+# 정상 흐름 + Read error 시나리오) 자리 임시 파일 합성.
+tempfile = "3"
+# η-app (FUG-33) 진입 — fug-chat-cli 의 TUI / CLI parser / config / XDG path.
+# 본 5 dep 는 *binary crate (fug-chat-cli) 단독 사용* — 다른 crate 의 cargo
+# tree 출현 0 유지 (회귀 검증).
+ratatui = "0.29"
+crossterm = { version = "0.28", features = ["event-stream"] }
+clap = { version = "4", features = ["derive", "env"] }
+toml = "0.8"
+dirs = "5"
+# session id 생성 (`chat_YYYYMMDD_HHMMSS_xxxx`) — std time formatting 의
+# 가독성 ↑. binary 단독 사용 — 다른 crate cargo tree 회귀 0.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# FUG-100 — TUI InputArea 의 byte index → terminal cell column 변환 자리.
+# CJK wide char (한글 / 한자 / 일본어 — *cell width 2*) 입력 시 cursor 좌표 ↔
+# 글씨 위치 mismatch fix. binary 단독 사용 — 다른 crate cargo tree 회귀 0.
+unicode-width = "0.2"
+# FUG-59 — fug-tools 의 신규 4 builtin (bash / read / write / edit) args / output
+# struct 의 JSON Schema 자동 생성. 본 crate 단독 사용 — 다른 crate cargo tree 회귀 0.
+schemars = "0.8"
+# FUG-62 — fug-tools::mcp sub-module 의 MCP client wrapper. modelcontextprotocol
+# 공식 Rust SDK. ground-truth § 4 외부 의존 격리 — fug-tools 단독 사용, kernel /
+# loop / llm / persister cargo tree 회귀 0. feature flag 는 호출자 (fug-tools)
+# 의 Cargo.toml 에서 활성 — `default-features = false` 로 transitive 의존 최소화.
+rmcp = { version = "1.7", default-features = false }
+# FUG-62 commit 5 — mcp::auth 의 OAuth2 `client_credentials` grant 자리 (M7).
+# default features = ["reqwest", "rustls-tls"] 그대로 활용 — fug-llm 의 reqwest
+# 정합 (rustls 자리). fug-tools 단독 사용 — kernel cargo tree 회귀 0.
+oauth2 = "5"
+# FUG-130 — fug-chat-cli 의 자체 OAuth login flow (browser callback + device-code).
+# 본 3 dep 는 fug-chat-cli 단독 사용 — fug-llm / fug-loop / fug-kernel cargo tree
+# 회귀 0 (Application layer 책임 — ground-truth § 3 정합).
+#
+# webbrowser — login subcommand 의 authorization URL 자동 open. open 실패 시
+# stdout fallback (사용자가 수동 paste 가능 — § 5 latency-transparent 정합).
+webbrowser = "1"
+# rand — PKCE verifier (43 char [A-Za-z0-9]) + state (32 byte → base64url) 생성.
+# csprng (`OsRng`) — fug 가 self-roll 0.
+rand = "0.8"
+# sha2 — PKCE S256 challenge = BASE64URL_NO_PAD(SHA256(verifier)). RFC 7636 정합.
+sha2 = "0.10"

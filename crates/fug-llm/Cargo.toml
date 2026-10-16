@@ -1,0 +1,75 @@
+[package]
+name = "fug-llm"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[features]
+# default — anthropic + gemini + openai provider 세 곳 모두 활성. fug-loop::chat
+# 의 기본 LLM 진입점 셋 모두 진입 가능. 일부만 쓸 경우
+# `default-features = false, features = ["gemini"]` 등으로 override.
+default = ["anthropic", "gemini", "openai"]
+
+# anthropic provider sub-module 활성. reqwest + eventsource-stream optional
+# dep 를 함께 끌어옴 — 다른 provider 가 같은 dep 를 share 하면 그쪽 feature
+# 에도 동일 추가, 다른 HTTP/SDK 가 필요하면 별 dep + feature 추가.
+anthropic = ["dep:reqwest", "dep:eventsource-stream"]
+
+# gemini provider sub-module 활성. Google AI Studio REST API
+# (`generativelanguage.googleapis.com/v1beta`) 진입. anthropic 과 동일한
+# reqwest + eventsource-stream share.
+gemini = ["dep:reqwest", "dep:eventsource-stream"]
+
+# openai provider sub-module 활성 (FUG-102). OpenAI Responses API
+# (`api.openai.com/v1/responses`) + o-series 모델 진입. anthropic / gemini 와
+# 동일한 reqwest + eventsource-stream share. base64 는 FUG-127 의 OAuth
+# JWT exp claim 디코드 한정 (anthropic / gemini 사용 부재).
+openai = ["dep:reqwest", "dep:eventsource-stream", "dep:base64"]
+
+# 실 Anthropic API 호출 통합 테스트 — `ANTHROPIC_API_KEY` 환경변수 필요.
+# CI 는 default features 만 (no key 요구). manual run:
+#     ANTHROPIC_API_KEY=... cargo test -p fug-llm \
+#         --features live_anthropic -- --nocapture
+live_anthropic = ["anthropic"]
+
+# 실 Gemini API 호출 통합 테스트 — `GEMINI_API_KEY` 환경변수 필요.
+# CI 자동 실행 0. manual run:
+#     GEMINI_API_KEY=... cargo test -p fug-llm \
+#         --features live_gemini -- --nocapture
+live_gemini = ["gemini"]
+
+# 실 OpenAI API 호출 통합 테스트 — `OPENAI_API_KEY` 환경변수 필요.
+# CI 자동 실행 0. manual run:
+#     OPENAI_API_KEY=... cargo test -p fug-llm \
+#         --features live_openai -- --nocapture
+live_openai = ["openai"]
+
+[dependencies]
+fug-types = { path = "../fug-types" }
+fug-kernel = { path = "../fug-kernel" }
+async-trait.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures.workspace = true
+async-stream.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+reqwest = { workspace = true, optional = true }
+eventsource-stream = { workspace = true, optional = true }
+# FUG-127 — OpenAI ChatGPT subscription OAuth 의 JWT exp claim 디코드.
+# openai feature 한정 — anthropic / gemini 는 base64 사용 부재.
+base64 = { workspace = true, optional = true }
+
+[dev-dependencies]
+rstest = "0.26"
+wiremock.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+# Gemini wiremock 통합 test 의 *4 default tool 호환* 시나리오 — bash/read/
+# write/edit 의 schemars 산출 schema 가 Gemini OpenAPI 3.0.3 subset 호환
+# 인지 검증. dev-only — runtime dep 부재.
+fug-tools = { path = "../fug-tools" }

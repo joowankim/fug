@@ -1,0 +1,25 @@
+# prek (https://github.com/j178/prek) 또는 pre-commit (Python) 호환
+# 설치: prek install (또는 pre-commit install)
+# 수동 실행: prek run --all-files
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^docs/.*\.md$
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-added-large-files
+        args: ['--maxkb=500']
+      - id: mixed-line-ending
+        args: ['--fix=lf']
+      - id: check-merge-conflict
+      - id: check-case-conflict
+
+# Rust hooks는 ζ-1 (workspace skeleton) 진입 후 추가:
+#   - cargo fmt --check
+#   - cargo clippy -- -D warnings
+#   - cargo check --all-targets

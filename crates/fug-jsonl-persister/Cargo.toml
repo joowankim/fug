@@ -1,0 +1,25 @@
+[package]
+name = "fug-jsonl-persister"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+# fug-types 의 `serde` feature 활성 — Persister save/load 가 AgentMessage<C>
+# 등을 jsonl 로 직렬화. fug-types 의 default 빌드 *zero deps* 정신 보존 (활성
+# 결정은 본 adapter crate 측).
+fug-types = { path = "../fug-types", features = ["serde"] }
+fug-kernel = { path = "../fug-kernel" }
+async-trait.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rstest = "0.26"
+tempfile = "3"
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

@@ -1,0 +1,76 @@
+[package]
+name = "fug-tools"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+fug-types = { path = "../fug-types" }
+fug-kernel = { path = "../fug-kernel" }
+fug-loop = { path = "../fug-loop" }
+async-trait.workspace = true
+serde = { workspace = true }
+serde_json.workspace = true
+# FUG-62 — mcp::error 의 `McpError` enum `Display` + `std::error::Error` 자동
+# 생성. 다른 sub-module 의 error 는 fug-types `ToolError` 활용.
+thiserror.workspace = true
+# FUG-59 — bash sub-module 의 `tokio::process::Command` + `Child::kill` 자리.
+# 다른 sub-module 은 기존 features (fs / io-util / sync 등) 그대로.
+tokio = { workspace = true, features = ["process"] }
+tokio-util.workspace = true
+# FUG-59 — 신규 4 tool (bash / read / write / edit) args / output struct 의
+# JSON Schema 자동 생성. 기존 subagent::default_schema (hand-rolled) 무손.
+schemars = { workspace = true }
+# FUG-62 — fug-tools::mcp sub-module. rmcp client (stdio + HTTP streamable + auth)
+# feature flag 만 활성. server feature 는 production 에서 비활성 (test fixture
+# 만 dev-dependency 로 별도 활성). transport-streamable-http-client-reqwest 가
+# reqwest 기반 HTTP transport 진입점이며, client-side-sse (SSE) 는 그 안에
+# transitively 포함된다 — rmcp 1.7 의 SSE-only 별도 client transport feature 부재.
+rmcp = { workspace = true, features = [
+    "client",
+    "transport-child-process",
+    "transport-streamable-http-client-reqwest",
+    "reqwest",
+    "auth",
+] }
+# FUG-62 commit 5 — mcp::auth 의 OAuth2 client_credentials grant 자리.
+oauth2 = { workspace = true }
+# FUG-62 commit 5 — oauth2 의 async HTTP client 자리 (`request_async(&client)`).
+# fug-llm 의 rustls 자리 정합. ground-truth § 4 외부 의존 격리 — fug-tools 가
+# adapter crate (port impl) 라 외부 SDK 직접 의존 자연.
+reqwest = { workspace = true }
+
+[features]
+# FUG-68 — pub stub MCP server fixture (`mcp::testing` 모듈) 진입 자리.
+# opt-in — production build 의 rmcp `server` / `transport-async-rw` feature 가
+# 비활성 (binary 크기 자리 보호). 외부 사용자 (chat-cli / task-cli 통합 test +
+# fug-tools 자기 통합 test) 가 `[dev-dependencies] fug-tools = { features =
+# ["testing"] }` 활성 후 `fug_tools::mcp::testing::{McpStubServer,
+# spawn_stub_pair}` import.
+testing = ["rmcp/server", "rmcp/transport-async-rw"]
+
+[dev-dependencies]
+rstest = "0.26"
+# FUG-59 — read / write / edit unit test 의 실 FS 자리 (`tempfile` crate).
+tempfile = "3"
+# FUG-62 commit 5 — auth 통합 test 안 OAuth2 token endpoint + custom header
+# 검증 mock HTTP server. workspace dep 자리 (fug-llm 의 anthropic SSE mock 정합).
+wiremock = { workspace = true }
+# FUG-68 — 자기 testing feature 활성. mcp_stdio_integration test 가 본
+# fixture (McpStubServer + spawn_stub_pair) import 자리. cargo unify 가
+# server / transport-async-rw feature 합류.
+fug-tools = { path = ".", features = ["testing"] }
+# FUG-62 commit 4 — streamable HTTP server (axum tower service) +
+# server-side-http — `tests/mcp_http_integration.rs` 안 in-process MCP server
+# 띄우기 자리. server / transport-async-rw 자리는 testing feature 로 이전 (위
+# self-reference 통합).
+rmcp = { workspace = true, features = [
+    "transport-streamable-http-server",
+    "server-side-http",
+] }
+# FUG-62 commit 4 — streamable HTTP 통합 test 안 in-process axum server. rmcp
+# tests 패턴 정합 (axum 0.8 + Router::nest_service + tokio TcpListener).
+axum = "0.8"

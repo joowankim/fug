@@ -1,0 +1,28 @@
+[package]
+name = "fug-kernel"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+fug-types = { path = "../fug-types" }
+async-trait.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures.workspace = true
+async-stream.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+rstest = "0.26"
+# tokio test-util feature 는 ζ-5a 진입 — `tokio::time::pause()` + `advance()` 로
+# hook/tool deadline 시뮬. production 빌드에는 영향 없음 (dev-only feature).
+tokio = { workspace = true, features = ["test-util"] }
+# η-2c — Persister trait doctest / 단위 테스트가 *예시 adapter 에러 타입* 을
+# thiserror derive 로 작성. workspace.dependencies 에 이미 entry 존재 (chat-loop
+# 등 사용 중) — 신규 entry 0.
+thiserror.workspace = true

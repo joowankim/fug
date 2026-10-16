@@ -1,0 +1,44 @@
+[package]
+name = "fug-loop"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[features]
+# θ-2a (FUG-34): 실 Anthropic 호출 통합 테스트 게이트. `ANTHROPIC_API_KEY` env 필요.
+# CI 의 default features build 는 본 feature 비활성 → API key / 네트워크 의존 0.
+# 실행: ANTHROPIC_API_KEY=... cargo test -p fug-loop --features live_anthropic -- --nocapture
+# (task sub-module 의 anthropic_live test 만 cfg-gate)
+live_anthropic = []
+
+[dependencies]
+fug-types = { path = "../fug-types" }
+fug-kernel = { path = "../fug-kernel" }
+async-trait.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures.workspace = true
+async-stream.workspace = true
+thiserror.workspace = true
+# η-2b: `ChatBehavior::after_tool` 시그니처가 `KernelHooks::after_tool` 와
+# 1:1 미러 (`ToolResult<serde_json::Value>` 인자) — type 표면 정합 위해 직접
+# 의존. chat sub-module 만 사용 (task 는 default 5-hook 의 serde_json 의존 없음).
+serde_json.workspace = true
+
+[dev-dependencies]
+rstest = "0.26"
+# 통합 테스트가 실 jsonl Persister 사용 (chat::persistence_save /
+# chat::persistence_resume / task::persistence_save / task::persistence_abort /
+# task::persistence_cleanup_tool). workspace.dependencies 자체는 변경 없음 (path dep).
+fug-jsonl-persister = { path = "../fug-jsonl-persister" }
+# θ-2a 통합 테스트 dev-dep (task::anthropic_live cfg-gate). fug-llm 의 `anthropic`
+# feature 만 — `live_anthropic` 은 fug-llm *측 자기 live test 게이트* 라 task 가
+# 활성화하면 *workspace test 시 feature unification 으로 fug-llm 의 live test 도
+# 함께 실행* 되어 API key 없이 fail. task 의 자기 `live_anthropic` cfg-gate 는
+# 본 crate 의 tests/task/anthropic_live.rs 만 cfg-skip 함.
+fug-llm = { path = "../fug-llm", features = ["anthropic"] }
+tempfile = "3"
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

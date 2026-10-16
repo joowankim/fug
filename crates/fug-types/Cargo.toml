@@ -1,0 +1,25 @@
+[package]
+name = "fug-types"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+# η-2c 진입 — *optional* serde derive. 기본 빌드 시 활성 안 되어 `cargo tree
+# -p fug-types` 의 *외부 의존 0* 정신 (R-check) 유지. 활성 소비자: 현재
+# `fug-jsonl-persister` 만.
+serde = { workspace = true, optional = true }
+
+[features]
+default = []
+serde = ["dep:serde"]
+
+[dev-dependencies]
+rstest = "0.26"
+# serde derive 회귀 검증용 — feature serde 활성 시 round-trip 테스트가
+# `serde_json` 으로 JSON 변환을 검증. dev-only 라 본 crate 의 production
+# 의존선엔 영향 없음.
+serde_json = { workspace = true }
