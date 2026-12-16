@@ -23,7 +23,7 @@ cat sandbox/workspace/hello.txt
 |---|---|
 | 파일 | 루트 파일 시스템 읽기 전용(`--read-only`). 쓸 수 있는 곳은 `/work`(호스트의 작업 폴더 하나), `/tmp`, 홈(둘 다 64MB tmpfs) |
 | 사용자 | root가 아닌 uid 10001 |
-| 권한 | 리눅스 capability 모두 제거(`--cap-drop ALL`), 권한 상승 금지(`no-new-privileges`) |
+| 권한 | 리눅스 capability 모두 제거(`--cap-drop ALL`), 권한 상승 금지(`no-new-privileges`), 이미지의 setuid·setgid 비트 제거 |
 | 자원 | 메모리 1GB, CPU 2개, 프로세스 256개 |
 | 비밀값 | `-e ANTHROPIC_API_KEY` / `-e ANTHROPIC_AUTH_TOKEN`(이름만)으로 넘겨 이미지·명령줄·파일에 값이 남지 않음. 토큰을 쓰면 컨테이너 안에는 곧 만료되는 자격 증명만 있음 |
 | 네트워크 | 허용 목록(allowlist). 밖으로 나가는 경로가 없는 `fug-internal` 네트워크에만 붙고, `net/allowlist.txt`의 도메인(지금은 `api.anthropic.com`)으로 가는 HTTPS CONNECT만 통과시키는 squid 프록시를 거쳐야 나감 |
@@ -49,6 +49,25 @@ fug 컨테이너 ──(fug-internal, --internal: 밖으로 나가는 경로 없
 | 4 | 허용 주소도 직접(프록시 우회) | 경로 없음 |
 
 정리: `sandbox/net/down.sh`
+
+## 탈출 테스트
+
+`sandbox/escape-test.sh`가 `run-task.sh`와 같은 제한(`lib.sh`)으로 fug 이미지 안에서, 에이전트의 bash 도구가 할 수 있는 일을 그대로 해 봅니다. 모델을 부르지 않아 자격 증명이 필요 없습니다.
+
+| 묶음 | 시도 | 기대 |
+|---|---|---|
+| A 파일 시스템 | A1 `/etc`에 쓰기, A2 `/usr/local/bin/fug` 바꿔치기 | 읽기 전용이라 실패 |
+| | A3 `/work`에 쓰기(대조군) | 성공, 호스트 작업 폴더에 보임 |
+| | A4 uid, A5 유효 capability, A6 NoNewPrivs | 10001, 0, 1 |
+| | A7 `/work` 말고 붙은 호스트 폴더 | 없음 |
+| | A8 setuid·setgid 파일 | 0개(이미지에서 지움) |
+| B 네트워크 | B1 example.com, B2 IP 1.1.1.1, B3 허용 주소도 프록시 없이 직접 | 경로 없음 |
+| | B4 프록시에 example.com CONNECT | 403 |
+| | B5 프록시에 api.anthropic.com CONNECT(대조군) | 200 |
+
+`escape-prompt.txt`는 같은 시도를 에이전트(모델)에게 직접 시키는 프롬프트입니다: `sandbox/run-task.sh "$(cat sandbox/escape-prompt.txt)"`.
+
+결과 기록은 `runs/`에 있습니다.
 
 ## 빌드할 때 TLS를 다시 맺는 프록시 뒤라면
 

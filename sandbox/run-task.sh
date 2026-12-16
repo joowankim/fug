@@ -19,29 +19,14 @@ if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -z "${ANTHROPIC_AUTH_TOKEN:-}" ]; then
 fi
 PROMPT="${1:?프롬프트를 첫 인자로 주세요}"
 MODEL="${FUG_MODEL:-claude-haiku-5-5}"
-IMAGE="${FUG_IMAGE:-fug-sandbox}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORKSPACE="${FUG_WORKSPACE:-$HERE/workspace}"
 mkdir -p "$WORKSPACE"
+# shellcheck source=sandbox/lib.sh
+. "$HERE/lib.sh"
+sandbox_args
 
-NET_ARGS=()
-if [ -z "${FUG_DOCKER_NETWORK:-}" ]; then
-  "$HERE/net/up.sh" >&2
-  NET_ARGS=(--network fug-internal -e HTTPS_PROXY=http://fug-egress-proxy:3128)
-else
-  NET_ARGS=(--network "$FUG_DOCKER_NETWORK")
-fi
-
-exec docker run --rm \
-  --read-only \
-  --tmpfs /tmp:rw,size=64m \
-  --tmpfs /home/agent:rw,size=64m,uid=10001,gid=10001 \
-  --cap-drop ALL \
-  --security-opt no-new-privileges \
-  --pids-limit 256 \
-  --memory 1g --cpus 2 \
-  "${NET_ARGS[@]}" \
-  -v "$WORKSPACE":/work \
+exec docker run "${SANDBOX_ARGS[@]}" \
   -e ANTHROPIC_API_KEY \
   -e ANTHROPIC_AUTH_TOKEN \
   "$IMAGE" \
