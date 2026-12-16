@@ -15,7 +15,7 @@ if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -z "${ANTHROPIC_AUTH_TOKEN:-}" ]; then
   exit 2
 fi
 PROMPT="${1:?프롬프트를 첫 인자로 주세요}"
-MODEL="${FUG_MODEL:-claude-sonnet-4-5}"
+MODEL="${FUG_MODEL:-claude-sonnet-5-5}"
 IMAGE="${FUG_IMAGE:-fug-sandbox}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORKSPACE="${FUG_WORKSPACE:-$HERE/workspace}"

@@ -15,7 +15,7 @@ sandbox/run-task.sh "hello.txt 파일을 만들고 'hi'를 적어 줘"
 cat sandbox/workspace/hello.txt
 ```
 
-환경변수: `FUG_MODEL`(기본 `claude-sonnet-4-5`), `FUG_MAX_DURATION`(초, 기본 300), `FUG_WORKSPACE`(작업 폴더, 기본 `sandbox/workspace`), `FUG_DOCKER_NETWORK`(기본 `bridge`).
+환경변수: `FUG_MODEL`(기본 `claude-sonnet-5-5`), `FUG_MAX_DURATION`(초, 기본 300), `FUG_WORKSPACE`(작업 폴더, 기본 `sandbox/workspace`), `FUG_DOCKER_NETWORK`(기본 `bridge`).
 
 ## 지금 걸린 제한
 
