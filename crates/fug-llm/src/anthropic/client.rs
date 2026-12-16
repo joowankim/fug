@@ -35,9 +35,20 @@ const ANTHROPIC_VERSION: &str = "2023-06-01";
 /// 에서는 `.build()` 메서드가 *컴파일 에러* (impl 자체 없음).
 pub struct NoApiKey;
 
-/// api_key 설정 marker — `AnthropicLlmClientBuilder<WithApiKey>` 만
-/// `.build()` 가능.
-pub struct WithApiKey(String);
+/// 자격 증명 설정 marker — `AnthropicLlmClientBuilder<WithApiKey>` 만
+/// `.build()` 가능. `.api_key(...)` 또는 `.auth_token(...)` 둘 중 하나로 전이.
+pub struct WithApiKey(Credential);
+
+/// Messages API 에 보낼 자격 증명 종류.
+///
+/// - `ApiKey` — Console 에서 만든 API key. `x-api-key` 헤더.
+/// - `AuthToken` — `ant auth login` 같은 OAuth sign-in 이 발급한 짧은 수명
+///   access token. `Authorization: Bearer` 헤더 (Anthropic SDK 의
+///   `ANTHROPIC_AUTH_TOKEN` 과 같은 뜻).
+enum Credential {
+    ApiKey(String),
+    AuthToken(String),
+}
 
 /// `AnthropicLlmClient` 의 빌더 — typestate `A` 가 api_key 설정 여부를
 /// 컴파일 강제. `.api_key(...)` 호출이 `NoApiKey` → `WithApiKey` 전이.
@@ -88,8 +99,19 @@ impl AnthropicLlmClientBuilder<NoApiKey> {
 impl<A> AnthropicLlmClientBuilder<A> {
     /// typestate 전이 — `A` 가 `WithApiKey` 로 교체된 새 빌더 반환.
     pub fn api_key(self, key: impl Into<String>) -> AnthropicLlmClientBuilder<WithApiKey> {
+        self.credential(Credential::ApiKey(key.into()))
+    }
+
+    /// typestate 전이 — API key 대신 OAuth access token 을 `Authorization:
+    /// Bearer` 헤더로 보낸다. `ant auth print-credentials --access-token` 의
+    /// 출력이 그 예.
+    pub fn auth_token(self, token: impl Into<String>) -> AnthropicLlmClientBuilder<WithApiKey> {
+        self.credential(Credential::AuthToken(token.into()))
+    }
+
+    fn credential(self, credential: Credential) -> AnthropicLlmClientBuilder<WithApiKey> {
         AnthropicLlmClientBuilder {
-            api_key: WithApiKey(key.into()),
+            api_key: WithApiKey(credential),
             base_url: self.base_url,
             http_client: self.http_client,
         }
@@ -119,7 +141,7 @@ impl AnthropicLlmClientBuilder<WithApiKey> {
             .unwrap_or_else(|| DEFAULT_BASE_URL.into());
         let messages_url = format!("{base_url}{MESSAGES_ENDPOINT}");
         AnthropicLlmClient {
-            api_key: self.api_key.0,
+            credential: self.api_key.0,
             base_url,
             messages_url,
             http_client: self.http_client.unwrap_or_default(),
@@ -147,7 +169,7 @@ impl AnthropicLlmClientBuilder<WithApiKey> {
 /// # let _ = client;
 /// ```
 pub struct AnthropicLlmClient {
-    api_key: String,
+    credential: Credential,
     base_url: String,
     /// `base_url + MESSAGES_ENDPOINT` — build 시 1회 cache. per-request
     /// `format!` 회피.
@@ -183,10 +205,12 @@ impl LlmClient for AnthropicLlmClient {
             Err(e) => return single_err_stream(LlmError::Transport { msg: e.to_string() }),
         };
 
-        let response = match self
-            .http_client
-            .post(&self.messages_url)
-            .header("x-api-key", &self.api_key)
+        let request = self.http_client.post(&self.messages_url);
+        let request = match &self.credential {
+            Credential::ApiKey(key) => request.header("x-api-key", key),
+            Credential::AuthToken(token) => request.bearer_auth(token),
+        };
+        let response = match request
             .header("anthropic-version", ANTHROPIC_VERSION)
             .header("content-type", "application/json")
             .json(&body)
@@ -318,6 +342,21 @@ mod tests {
         assert!(!debug_str.contains("sk-ant"));
         assert!(debug_str.contains("***"));
         assert!(debug_str.contains(DEFAULT_BASE_URL));
+    }
+
+    #[test]
+    fn debug_impl_masks_auth_token() {
+        // arrange
+        let client = AnthropicLlmClient::builder()
+            .auth_token("sk-ant-oat01-SECRET-12345")
+            .build();
+
+        // act
+        let debug_str = format!("{client:?}");
+
+        // assert
+        assert!(!debug_str.contains("SECRET"));
+        assert!(debug_str.contains("***"));
     }
 
     #[test]

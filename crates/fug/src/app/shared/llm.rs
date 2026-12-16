@@ -80,10 +80,11 @@ fn is_openai_model(model: &str) -> bool {
 /// - 그 외 prefix → `LlmBuildError::UnknownProvider`.
 pub(crate) fn build_llm_client(model: &str, api_key_flag: Option<&str>) -> Result<AppLlm> {
     if model.starts_with("claude-") {
-        let key = resolve_api_key(api_key_flag, "ANTHROPIC_API_KEY", "anthropic")?;
-        Ok(AppLlm::Anthropic(
-            AnthropicLlmClient::builder().api_key(key).build(),
-        ))
+        Ok(AppLlm::Anthropic(build_anthropic_client(
+            api_key_flag,
+            std::env::var("ANTHROPIC_API_KEY").ok(),
+            std::env::var("ANTHROPIC_AUTH_TOKEN").ok(),
+        )?))
     } else if model.starts_with("gemini-") {
         let key = resolve_api_key(api_key_flag, "GEMINI_API_KEY", "gemini")?;
         Ok(AppLlm::Gemini(GeminiLlmClient::builder().api_key(key).build()))
@@ -198,6 +199,30 @@ fn openai_oauth_disclaimer() -> &'static str {
      personal-use 한정. README §ChatGPT subscription 진입 참조."
 }
 
+/// Anthropic 자격 증명 선택 — `--api-key` > `ANTHROPIC_API_KEY` >
+/// `ANTHROPIC_AUTH_TOKEN`(Bearer, 예: `ant auth print-credentials
+/// --access-token`) > Err. 순서는 Anthropic SDK 와 같다(API key 우선). 빈 값은
+/// 부재 취급. env 읽기는 caller 가 맡아 전역 env 없이 테스트한다.
+fn build_anthropic_client(
+    flag: Option<&str>,
+    env_key: Option<String>,
+    env_token: Option<String>,
+) -> Result<AnthropicLlmClient> {
+    let builder = AnthropicLlmClient::builder();
+    if let Some(k) = flag.filter(|s| !s.is_empty()) {
+        return Ok(builder.api_key(k).build());
+    }
+    if let Some(k) = env_key.filter(|s| !s.is_empty()) {
+        return Ok(builder.api_key(k).build());
+    }
+    if let Some(t) = env_token.filter(|s| !s.is_empty()) {
+        return Ok(builder.auth_token(t).build());
+    }
+    Err(LlmBuildError::MissingApiKey {
+        provider: "anthropic".to_string(),
+    })
+}
+
 /// `--api-key` flag > provider env var > Err. 빈 flag (`--api-key ""`) 는 부재
 /// 취급 (env fallback).
 fn resolve_api_key(flag: Option<&str>, env_var: &str, provider: &str) -> Result<String> {
@@ -214,6 +239,26 @@ mod tests {
     use serial_test::serial;
 
     use super::*;
+
+    // ─── ANTHROPIC_AUTH_TOKEN 분기 ─────────────────────────────────────
+
+    #[test]
+    fn anthropic_uses_auth_token_when_no_key() {
+        let r = build_anthropic_client(None, None, Some("tok".into()));
+        assert!(r.is_ok());
+    }
+
+    #[test]
+    fn anthropic_without_key_or_token_is_missing_api_key() {
+        let r = build_anthropic_client(None, Some(String::new()), Some(String::new()));
+        assert!(matches!(r, Err(LlmBuildError::MissingApiKey { .. })));
+    }
+
+    #[test]
+    fn anthropic_prefers_key_over_token() {
+        let r = build_anthropic_client(None, Some("k".into()), Some("t".into()));
+        assert!(r.is_ok());
+    }
 
     // ─── FUG-79: build_llm_client / resolve_api_key ──────────────────
 
