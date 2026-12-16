@@ -284,3 +284,40 @@ async fn thinking_then_text_yields_thinking_chunk_then_chunk_then_done() {
     assert!(matches!(&events[3], LlmStreamEvent::Chunk { delta } if delta == "answer"));
     assert!(matches!(&events[4], LlmStreamEvent::Done { .. }));
 }
+
+// ─── auth token: Authorization: Bearer ──────────────────────────────
+
+#[tokio::test]
+async fn auth_token_is_sent_as_bearer_without_api_key_header() {
+    // arrange — Bearer 헤더가 있을 때만 200. x-api-key 가 같이 가면 안 됨.
+    let server = start_mock_server().await;
+    let body = sse_body(&[
+        message_start_evt("msg_tok", 3),
+        content_block_stop_evt(0),
+        message_delta_evt("end_turn", 1),
+        message_stop_evt(),
+    ]);
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .and(header("authorization", "Bearer test-token"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(body.into_bytes(), "text/event-stream"),
+        )
+        .mount(&server)
+        .await;
+    let client = fug_llm::anthropic::AnthropicLlmClient::builder()
+        .auth_token("test-token")
+        .base_url(server.uri())
+        .build();
+    let cancel = CancellationToken::new();
+
+    // act
+    let stream = client.stream(simple_request(), &cancel).await;
+    let events = collect_all(stream).await;
+
+    // assert
+    assert!(events.iter().all(Result::is_ok), "{events:?}");
+    let received = server.received_requests().await.expect("recording on");
+    assert_eq!(1, received.len());
+    assert!(!received[0].headers.contains_key("x-api-key"));
+}

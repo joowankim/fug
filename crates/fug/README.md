@@ -101,6 +101,7 @@ refresh 실패 시 `fug-chat-cli login openai` 으로 재로그인 후 다시 �
 | 변수 | 의미 |
 |---|---|
 | `ANTHROPIC_API_KEY` | `--model claude-*` 진입 시 API key 자리 (flag 부재 시). |
+| `ANTHROPIC_AUTH_TOKEN` | `ANTHROPIC_API_KEY`·`--api-key` 가 없을 때 Anthropic 에 `Authorization: Bearer` 로 보낼 OAuth access token (예: `ant auth print-credentials --access-token`). 짧은 수명이라 만료되면 다시 받는다. |
 | `GEMINI_API_KEY` | `--model gemini-*` 진입 시 API key 자리 (flag 부재 시, FUG-79). |
 | `OPENAI_API_KEY` | `--model gpt-*` / `o<digit>-*` 진입 시 API key 자리 (flag 부재 시, FUG-127). `OPENAI_AUTH_MODE=oauth` 명시 시 미사용. |
 | `OPENAI_AUTH_MODE` | OpenAI provider 의 인증 모드 분기 (FUG-127). `oauth` 명시 시 `~/.codex/auth.json` 빌려쓰기 + Codex backend endpoint 진입. 부재 또는 기타 값 → 기존 API key 흐름. |
