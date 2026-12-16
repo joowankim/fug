@@ -16,6 +16,8 @@ COPY --from=build /src/target/release/fug /usr/local/bin/fug
 # root가 아닌 사용자로 실행합니다. 에이전트가 쓸 수 있는 곳은 /work 하나입니다.
 RUN useradd --create-home --uid 10001 agent \
  && mkdir /work && chown agent:agent /work
+# setuid·setgid 비트를 모두 지웁니다(su, passwd, mount 등). no-new-privileges로 이미 못 쓰지만 한 겹 더 막습니다.
+RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} +
 USER agent
 WORKDIR /work
 ENTRYPOINT ["fug", "task"]
