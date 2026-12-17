@@ -23,6 +23,7 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 
+use crate::config::chat::{BashPermission, McpPermission, WritePermission};
 use crate::error::{AppError, Result};
 
 /// fug task subcommand 의 config TOML typed view. `[default]` section 만 보유.
@@ -33,6 +34,54 @@ pub struct TaskConfig {
     /// sessions_dir.
     #[serde(default)]
     pub default: DefaultSection,
+    /// `[permission]` — task 모드의 tool 호출 정책. 사람에게 묻는 자리가 없어
+    /// 정책에 걸리지 않은 호출은 `unmatched` 로 정한다.
+    #[serde(default)]
+    pub permission: TaskPermissionSection,
+}
+
+/// task 모드의 tool 호출 정책. chat 의 `[chat.permission]` 과 같은 `bash` / `write`
+/// / `mcp` 자리를 쓰고, prompt 대신 `unmatched` 가 나머지를 정한다.
+///
+/// ```toml
+/// [task.permission]
+/// unmatched = "deny"            # 정책에 안 걸린 호출: "allow"(기본) / "deny"
+/// allow_tools = ["read"]        # tool 이름으로 허용
+/// [task.permission.bash]
+/// allow = ["ls", "cat"]
+/// deny = ["rm"]
+/// [task.permission.write]
+/// scope = ["/work"]
+/// ```
+#[derive(Debug, Deserialize, Default, PartialEq, Eq, Clone)]
+#[non_exhaustive]
+pub struct TaskPermissionSection {
+    /// 정책에 걸리지 않은 호출의 처리. 기본 `allow`(이 설정이 없던 때와 같은 동작).
+    #[serde(default)]
+    pub unmatched: Unmatched,
+    /// 항상 허용할 tool 이름. category 정책의 deny 가 먼저다.
+    #[serde(default)]
+    pub allow_tools: Vec<String>,
+    /// `bash` 의 첫 낱말(first-token) allow / deny.
+    #[serde(default)]
+    pub bash: BashPermission,
+    /// `write` / `edit` 의 path scope.
+    #[serde(default)]
+    pub write: WritePermission,
+    /// MCP tool 이름 allow / deny.
+    #[serde(default)]
+    pub mcp: McpPermission,
+}
+
+/// 정책에 걸리지 않은 호출의 처리.
+#[derive(Debug, Deserialize, Default, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum Unmatched {
+    /// 허용 — 기본값. 설정이 없던 때의 동작.
+    #[default]
+    Allow,
+    /// 거부 — 허용 목록(allowlist) 방식.
+    Deny,
 }
 
 /// `[default]` section 의 fields. 모두 `Option<T>` — CLI 가 override 결정.

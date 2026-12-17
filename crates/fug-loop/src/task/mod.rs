@@ -36,7 +36,7 @@ pub use active::ActiveTask;
 pub use builder::{IdleTaskBuilder, NoLlm, SystemClock};
 pub use event::TaskEvent;
 pub use extractor::{Extractor, LastAssistantTextExtractor};
-pub use hooks::TaskHooks;
+pub use hooks::{TaskHooks, ToolGate};
 pub use idle::IdleTask;
 pub use outcome::TaskOutcome;
 pub use registry::{TaskToolRegistry, TaskToolRegistryError};

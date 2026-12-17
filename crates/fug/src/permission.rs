@@ -84,6 +84,41 @@ impl ConfiguredPolicy {
     pub fn new(bash: BashPolicy, write: WritePolicy, mcp: McpPolicy) -> Self {
         Self { bash, write, mcp }
     }
+
+    /// config 의 `bash` / `write` / `mcp` sub-section 으로 정책 build. chat 의
+    /// `[chat.permission]` 과 task 의 `[task.permission]` 이 같은 자리를 쓴다.
+    /// `write.scope` 의 각 path 는 [`canonicalize_for_match`].
+    pub fn from_sections(
+        bash: &crate::config::chat::BashPermission,
+        write: &crate::config::chat::WritePermission,
+        mcp: &crate::config::chat::McpPermission,
+    ) -> Self {
+        Self {
+            bash: BashPolicy {
+                allow: bash.allow.iter().cloned().collect(),
+                deny: bash.deny.iter().cloned().collect(),
+            },
+            write: WritePolicy {
+                scope: write.scope.iter().map(|p| canonicalize_for_match(p)).collect(),
+            },
+            mcp: McpPolicy {
+                allow: mcp.allow.iter().cloned().collect(),
+                deny: mcp.deny.iter().cloned().collect(),
+            },
+        }
+    }
+
+    /// tool 호출 하나를 category 정책(bash first-token / write path scope / mcp
+    /// name)에 맞춰 본다. 어느 정책에도 걸리지 않으면 `None` — 그 뒤 처리는
+    /// caller 몫(chat 은 allow_list·prompt, task 는 `default`).
+    pub fn decide(&self, tool_name: &str, args_json: &str) -> Option<MatchDecision> {
+        match classify(tool_name) {
+            ToolCategory::Bash => match_bash(args_json, &self.bash),
+            ToolCategory::Write => match_write(args_json, &self.write),
+            ToolCategory::Mcp => match_mcp(tool_name, &self.mcp),
+            ToolCategory::Other => None,
+        }
+    }
 }
 
 impl Default for PermissionPolicy {
@@ -165,25 +200,11 @@ impl PermissionPolicy {
         if yolo || env_auto_allow() || config.permission.auto_allow {
             return Self::AllowAll;
         }
-        Self::Configured(Box::new(ConfiguredPolicy {
-            bash: BashPolicy {
-                allow: config.permission.bash.allow.iter().cloned().collect(),
-                deny: config.permission.bash.deny.iter().cloned().collect(),
-            },
-            write: WritePolicy {
-                scope: config
-                    .permission
-                    .write
-                    .scope
-                    .iter()
-                    .map(|p| canonicalize_for_match(p))
-                    .collect(),
-            },
-            mcp: McpPolicy {
-                allow: config.permission.mcp.allow.iter().cloned().collect(),
-                deny: config.permission.mcp.deny.iter().cloned().collect(),
-            },
-        }))
+        Self::Configured(Box::new(ConfiguredPolicy::from_sections(
+            &config.permission.bash,
+            &config.permission.write,
+            &config.permission.mcp,
+        )))
     }
 }
 
@@ -260,8 +281,10 @@ pub enum SkillPermissionRule {
 /// config 분기의 매칭 결과 — `Allow` / `Deny` 두 자리. `None` 반환 = 분기 부재
 /// (fall-through to step 4 — allow_list 또는 prompt).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum MatchDecision {
+pub enum MatchDecision {
+    /// 정책이 허용.
     Allow,
+    /// 정책이 거부.
     Deny,
 }
 
@@ -494,7 +517,7 @@ impl ChatBehavior<NoCustom> for PermissionPromptBehavior {
                 SkillPermissionRule::Deny => Some(BlockReason::UserDenied),
             };
         }
-        if let Some(decision) = self.match_config(category, tool_name, call.args_json) {
+        if let Some(decision) = self.match_config(tool_name, call.args_json) {
             return match decision {
                 MatchDecision::Allow => None,
                 MatchDecision::Deny => Some(BlockReason::UserDenied),
@@ -526,21 +549,11 @@ impl PermissionPromptBehavior {
 
     /// config category 분기 — `Configured` variant 의 sub-policy 로 매칭. `AllowAll`
     /// variant 는 step 1 에서 처리되어 도달 부재 — 방어적 `None` 반환.
-    fn match_config(
-        &self,
-        category: ToolCategory,
-        tool_name: &str,
-        args_json: &str,
-    ) -> Option<MatchDecision> {
+    fn match_config(&self, tool_name: &str, args_json: &str) -> Option<MatchDecision> {
         let PermissionPolicy::Configured(cfg) = &self.policy else {
             return None;
         };
-        match category {
-            ToolCategory::Bash => match_bash(args_json, &cfg.bash),
-            ToolCategory::Write => match_write(args_json, &cfg.write),
-            ToolCategory::Mcp => match_mcp(tool_name, &cfg.mcp),
-            ToolCategory::Other => None,
-        }
+        cfg.decide(tool_name, args_json)
     }
 
     /// allow_list 에 등록된 tool 인지 — `true` 면 prompt 없이 허용.

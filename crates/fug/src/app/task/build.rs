@@ -5,7 +5,9 @@
 
 use fug_jsonl_persister::JsonlPersister;
 use fug_kernel::LlmClient;
-use fug_loop::task::{IdleTask, TaskToolRegistry};
+use std::sync::Arc;
+
+use fug_loop::task::{IdleTask, TaskToolRegistry, ToolGate};
 use fug_types::{AgentMessage, Committed, NoCustom, Partial, SessionId};
 
 /// `--no-default-tools` flag 분기 — flag 부재 시 default 4 tool 등록된 registry,
@@ -37,6 +39,8 @@ pub(super) struct IdleTaskParams<L: LlmClient + Send + 'static> {
     /// FUG-63 — `--no-default-tools` 부재 시 default 4 tool 등록된 registry,
     /// 활성 시 빈 registry. caller 가 분기 책임.
     pub(super) tools: TaskToolRegistry,
+    /// `[task.permission]` 정책 — `TaskHooks::before_tool` 이 매 호출마다 묻는다.
+    pub(super) tool_gate: Arc<dyn ToolGate>,
 }
 
 /// IdleTask builder — FUG-63 으로 `--no-default-tools` flag 부재 시 4 tool default
@@ -55,7 +59,8 @@ where
         .session_id(params.session)
         .model(params.model)
         .max_tokens(params.max_tokens)
-        .tools(params.tools);
+        .tools(params.tools)
+        .tool_gate(params.tool_gate);
     if let Some(prompt) = params.system_prompt {
         builder = builder.system_prompt(prompt);
     }
@@ -137,6 +142,9 @@ mod tests {
             model: "test-model".into(),
             max_tokens: 4096,
             tools: TaskToolRegistry::new(),
+            tool_gate: Arc::new(crate::app::task::permission::TaskPermissionGate::from_section(
+                &Default::default(),
+            )),
         })
         .await;
 
@@ -161,6 +169,9 @@ mod tests {
             model: "test-model".into(),
             max_tokens: 4096,
             tools: TaskToolRegistry::new(),
+            tool_gate: Arc::new(crate::app::task::permission::TaskPermissionGate::from_section(
+                &Default::default(),
+            )),
         })
         .await;
 

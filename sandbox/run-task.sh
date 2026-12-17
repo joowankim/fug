@@ -11,6 +11,8 @@
 # - 네트워크는 기본으로 허용 목록 모드입니다: 밖으로 나가는 경로가 없는 fug-internal에만 붙고,
 #   net/allowlist.txt의 도메인만 통과시키는 프록시(fug-egress-proxy)를 거쳐야 나갈 수 있습니다.
 #   FUG_DOCKER_NETWORK=bridge 처럼 네트워크를 직접 주면 허용 목록 없이 돕니다.
+# - 도구 호출 권한 정책은 sandbox/fug.toml([task.permission])을 읽기 전용으로 붙여 씁니다.
+#   다른 파일을 쓰려면 FUG_POLICY=경로.
 set -euo pipefail
 
 if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -z "${ANTHROPIC_AUTH_TOKEN:-}" ]; then
@@ -26,8 +28,12 @@ mkdir -p "$WORKSPACE"
 . "$HERE/lib.sh"
 sandbox_args
 
+POLICY="${FUG_POLICY:-$HERE/fug.toml}"
+
 exec docker run "${SANDBOX_ARGS[@]}" \
+  -v "$POLICY":/etc/fug/fug.toml:ro \
   -e ANTHROPIC_API_KEY \
   -e ANTHROPIC_AUTH_TOKEN \
   "$IMAGE" \
+  --config /etc/fug/fug.toml \
   --model "$MODEL" --max-duration "${FUG_MAX_DURATION:-300}" --prompt "$PROMPT"

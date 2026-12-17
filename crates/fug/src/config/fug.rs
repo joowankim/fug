@@ -20,6 +20,8 @@
 //!
 //! [task]                       # task 전용 + 공통키 override
 //! max_duration = 300
+//! [task.permission]            # task 의 tool 호출 정책 (headless: prompt 없음)
+//! unmatched = "deny"
 //! ```
 //!
 //! 우선순위(D16): `CLI > [chat]/[task] > top-level > default`. 본 모듈은
@@ -34,7 +36,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::config::chat::{AppConfig, CompactionSection, PermissionSection};
-use crate::config::task::TaskConfig;
+use crate::config::task::{TaskConfig, TaskPermissionSection};
 use crate::error::{AppError, Result};
 
 /// top-level / `[chat]` / `[task]` 가 공유하는 공통 5키. `#[serde(flatten)]` 로
@@ -90,6 +92,9 @@ pub struct TaskSection {
     /// 외부 timeout (초) — task 전용 (top-level 부재).
     #[serde(default)]
     pub max_duration: Option<u64>,
+    /// `[task.permission]` — task 모드 tool 호출 정책.
+    #[serde(default)]
+    pub permission: TaskPermissionSection,
 }
 
 impl FugConfig {
@@ -161,6 +166,7 @@ impl FugConfig {
         let TaskSection {
             common: section,
             max_duration,
+            permission,
         } = task;
         let mut cfg = TaskConfig::default();
         cfg.default.model = section.model.or(common.model);
@@ -169,6 +175,7 @@ impl FugConfig {
         cfg.default.max_tokens = section.max_tokens.or(common.max_tokens);
         cfg.default.sessions_dir = section.sessions_dir.or(common.sessions_dir);
         cfg.default.max_duration = max_duration;
+        cfg.permission = permission;
         cfg
     }
 }

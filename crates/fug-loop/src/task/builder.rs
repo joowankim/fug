@@ -25,7 +25,7 @@ use fug_kernel::{
 use fug_types::{CustomMsg, SessionId};
 
 use crate::task::extractor::{Extractor, LastAssistantTextExtractor};
-use crate::task::hooks::TaskHooks;
+use crate::task::hooks::{TaskHooks, ToolGate};
 use crate::task::idle::IdleTask;
 use crate::task::outcome::TaskOutcome;
 use crate::task::registry::TaskToolRegistry;
@@ -79,6 +79,7 @@ pub struct IdleTaskBuilder<C: CustomMsg, L = NoLlm, K = SystemClock, P = NoPersi
     llm: L,
     tools: TaskToolRegistry,
     system_prompt: Option<String>,
+    tool_gate: Option<Arc<dyn ToolGate>>,
     config: KernelConfig,
     clock: K,
     // `extractor: Arc<dyn Extractor<C>>` field 가 *C 를 struct field 에서 직접
@@ -101,6 +102,7 @@ impl<C: CustomMsg> IdleTaskBuilder<C, NoLlm, SystemClock, NoPersister> {
             llm: NoLlm,
             tools: TaskToolRegistry::new(),
             system_prompt: None,
+            tool_gate: None,
             config: KernelConfig::new(),
             clock: SystemClock,
             extractor: Arc::new(LastAssistantTextExtractor),
@@ -127,6 +129,7 @@ impl<C: CustomMsg, L, K, P> IdleTaskBuilder<C, L, K, P> {
             llm,
             tools: self.tools,
             system_prompt: self.system_prompt,
+            tool_gate: self.tool_gate,
             config: self.config,
             clock: self.clock,
             extractor: self.extractor,
@@ -145,6 +148,7 @@ impl<C: CustomMsg, L, K, P> IdleTaskBuilder<C, L, K, P> {
             llm: self.llm,
             tools: self.tools,
             system_prompt: self.system_prompt,
+            tool_gate: self.tool_gate,
             config: self.config,
             clock,
             extractor: self.extractor,
@@ -169,6 +173,7 @@ impl<C: CustomMsg, L, K, P> IdleTaskBuilder<C, L, K, P> {
             llm: self.llm,
             tools: self.tools,
             system_prompt: self.system_prompt,
+            tool_gate: self.tool_gate,
             config: self.config,
             clock: self.clock,
             extractor: self.extractor,
@@ -204,6 +209,12 @@ impl<C: CustomMsg, L, K, P> IdleTaskBuilder<C, L, K, P> {
     /// system_prompt 를 설정 (default: `None` — T-10 default 부재).
     pub fn system_prompt(mut self, prompt: impl Into<String>) -> Self {
         self.system_prompt = Some(prompt.into());
+        self
+    }
+
+    /// tool 호출 허용 여부를 정하는 [`ToolGate`] 를 설정 (default: 없음 = 모두 허용).
+    pub fn tool_gate(mut self, gate: Arc<dyn ToolGate>) -> Self {
+        self.tool_gate = Some(gate);
         self
     }
 
@@ -249,6 +260,7 @@ struct BuildParts<C: CustomMsg, L, K> {
     llm: L,
     tools: TaskToolRegistry,
     system_prompt: Option<String>,
+    tool_gate: Option<Arc<dyn ToolGate>>,
     config: KernelConfig,
     clock: K,
     extractor: Arc<dyn Extractor<C>>,
@@ -266,6 +278,7 @@ where
             llm: self.llm,
             tools: self.tools,
             system_prompt: self.system_prompt,
+            tool_gate: self.tool_gate,
             config: self.config,
             clock: self.clock,
             extractor: self.extractor,
@@ -291,6 +304,7 @@ where
         .spawn(
             TaskHooks {
                 system_prompt: parts.system_prompt,
+                tool_gate: parts.tool_gate,
             },
             parts.llm,
             parts.clock,
