@@ -1,8 +1,10 @@
 //! `TaskHooks` — task 정책 `KernelHooks` 구현.
 //!
-//! θ-1 시점 5 hook 중 `convert_to_llm` 만 *override*. 나머지 4 (`transform_context`
-//! / `before_tool` / `after_tool` / `should_stop`) 는 kernel 의 *default 유지* —
-//! T-4 결정 (`should_stop: false`, 명시 cancellation 의 abort() 표면에 의존).
+//! 5 hook 중 `convert_to_llm` 과 `before_tool` 을 *override*. `before_tool` 은
+//! [`ToolGate`] 가 주어졌을 때만 결정하고, 없으면 kernel default(모두 허용)와 같다.
+//! 나머지 3 (`transform_context` / `after_tool` / `should_stop`) 는 kernel 의
+//! *default 유지* — T-4 결정 (`should_stop: false`, 명시 cancellation 의 abort()
+//! 표면에 의존).
 //!
 //! 후속:
 //! - `after_tool` override = θ-2a (heavy cleanup 정책)
@@ -15,9 +17,22 @@
 //!   위임 — chat / task 공통 정책. 본체 매핑 변경 시 `crates/fug-types/src/message.rs`
 //!   가 source of truth (FUG-39 에서 추출).
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
-use fug_kernel::{HookCtx, KernelHooks};
-use fug_types::{AgentMessage, Committed, CustomMsg, LlmMessage};
+use fug_kernel::{HookCtx, KernelHooks, ToolCallView};
+use fug_types::{AgentMessage, BlockReason, Committed, CustomMsg, LlmMessage};
+
+/// task 모드의 tool 호출 허용 여부 결정 — [`TaskHooks::before_tool`] 이 부른다.
+///
+/// task 는 사람에게 묻는 자리(prompt)가 없는 headless 모드라 결정은 *동기* 이고
+/// 즉시 끝난다. `Some(reason)` 이면 호출은 실행되지 않고 오류 도구 결과로 LLM 에
+/// 돌아간다(kernel 의 기존 차단 경로). 정책 내용(무엇을 허용할지)은 application
+/// 측이 구현한다 — fug-loop 은 자리만 연다.
+pub trait ToolGate: Send + Sync {
+    /// `None` = 허용, `Some(reason)` = 차단.
+    fn check(&self, call: &ToolCallView<'_>) -> Option<BlockReason>;
+}
 
 /// task 정책 hook bundle — `convert_to_llm` 만 override, 나머지 4 default.
 ///
@@ -41,6 +56,9 @@ pub struct TaskHooks {
     /// `Some(prompt)` 일 때 LLM 호출의 첫 메시지로 `LlmMessage::System` prepend.
     /// T-10: default 없음 — task-specific 이라 사용자가 명시 설정.
     pub system_prompt: Option<String>,
+    /// `Some(gate)` 이면 `before_tool` 이 매 호출을 gate 에 묻는다. `None` 이면
+    /// kernel default(모두 허용) 그대로.
+    pub tool_gate: Option<Arc<dyn ToolGate>>,
 }
 
 impl TaskHooks {
@@ -48,6 +66,7 @@ impl TaskHooks {
     pub fn new() -> Self {
         Self {
             system_prompt: None,
+            tool_gate: None,
         }
     }
 
@@ -55,6 +74,7 @@ impl TaskHooks {
     pub fn with_system_prompt(prompt: impl Into<String>) -> Self {
         Self {
             system_prompt: Some(prompt.into()),
+            tool_gate: None,
         }
     }
 }
@@ -86,7 +106,15 @@ impl<C: CustomMsg> KernelHooks<C> for TaskHooks {
         out
     }
 
-    // transform_context / before_tool / after_tool / should_stop:
+    async fn before_tool(
+        &self,
+        call: &ToolCallView<'_>,
+        _ctx: &HookCtx<'_>,
+    ) -> Option<BlockReason> {
+        self.tool_gate.as_ref().and_then(|gate| gate.check(call))
+    }
+
+    // transform_context / after_tool / should_stop:
     // kernel default 유지 (T-4 should_stop = false). θ-2a 에서 override 진입.
 }
 
@@ -137,6 +165,48 @@ mod tests {
 
     fn committed_custom() -> Committed<AgentMessage<NoCustom>> {
         Partial(AgentMessage::<NoCustom>::Custom(NoCustom)).commit()
+    }
+
+    struct DenyBash;
+
+    impl ToolGate for DenyBash {
+        fn check(&self, call: &ToolCallView<'_>) -> Option<BlockReason> {
+            (call.tool_name == "bash").then_some(BlockReason::PolicyViolation)
+        }
+    }
+
+    #[rstest]
+    #[tokio::test]
+    async fn task_hooks_before_tool_without_gate_allows(cancel: CancellationToken) {
+        // arrange
+        let hooks = TaskHooks::new();
+        let ctx = HookCtx::new(&cancel);
+        let view = ToolCallView::new("bash", r#"{"command":"rm -rf /"}"#);
+
+        // act
+        let decision = KernelHooks::<NoCustom>::before_tool(&hooks, &view, &ctx).await;
+
+        // assert
+        assert_eq!(None, decision);
+    }
+
+    #[rstest]
+    #[tokio::test]
+    async fn task_hooks_before_tool_asks_gate(cancel: CancellationToken) {
+        // arrange
+        let mut hooks = TaskHooks::new();
+        hooks.tool_gate = Some(Arc::new(DenyBash));
+        let ctx = HookCtx::new(&cancel);
+        let bash = ToolCallView::new("bash", r#"{"command":"ls"}"#);
+        let read = ToolCallView::new("read", r#"{"path":"a"}"#);
+
+        // act
+        let bash_decision = KernelHooks::<NoCustom>::before_tool(&hooks, &bash, &ctx).await;
+        let read_decision = KernelHooks::<NoCustom>::before_tool(&hooks, &read, &ctx).await;
+
+        // assert
+        assert_eq!(Some(BlockReason::PolicyViolation), bash_decision);
+        assert_eq!(None, read_decision);
     }
 
     #[rstest]

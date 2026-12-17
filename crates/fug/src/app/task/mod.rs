@@ -21,6 +21,7 @@
 //! FUG-141 추출 → FUG-146 흡수).
 
 mod build;
+mod permission;
 mod prompt;
 mod watcher;
 
@@ -118,6 +119,7 @@ async fn prepare(cli: &Cli, args: &TaskArgs, config: TaskConfig) -> Result<Prepa
     let (mcp_servers, register_warnings) = mcp::register_mcp_tools(&mut tools, mcp_configs).await;
     mcp_warnings.extend(register_warnings);
     emit_mcp_warnings(&mcp_warnings);
+    let tool_gate = Arc::new(permission::TaskPermissionGate::from_section(&config.permission));
     let idle = build_idle_task(IdleTaskParams {
         llm,
         persister,
@@ -126,6 +128,7 @@ async fn prepare(cli: &Cli, args: &TaskArgs, config: TaskConfig) -> Result<Prepa
         model: model.clone(),
         max_tokens,
         tools,
+        tool_gate,
     })
     .await;
 

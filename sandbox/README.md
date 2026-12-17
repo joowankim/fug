@@ -28,6 +28,18 @@ cat sandbox/workspace/hello.txt
 | 비밀값 | `-e ANTHROPIC_API_KEY` / `-e ANTHROPIC_AUTH_TOKEN`(이름만)으로 넘겨 이미지·명령줄·파일에 값이 남지 않음. 토큰을 쓰면 컨테이너 안에는 곧 만료되는 자격 증명만 있음 |
 | 네트워크 | 허용 목록(allowlist). 밖으로 나가는 경로가 없는 `fug-internal` 네트워크에만 붙고, `net/allowlist.txt`의 도메인(지금은 `api.anthropic.com`)으로 가는 HTTPS CONNECT만 통과시키는 squid 프록시를 거쳐야 나감 |
 
+## 도구 호출 권한 정책
+
+컨테이너가 첫째 벽이고, `sandbox/fug.toml`의 `[task.permission]`이 그 안에서 에이전트의 도구 호출을 거르는 둘째 벽입니다. fug task 모드의 `before_tool` 훅이 매 호출마다 정책을 봅니다.
+
+결정 순서: ① category 정책(`bash` 첫 낱말 allow/deny, `write`·`edit` 경로 scope, MCP 도구 이름) → ② `allow_tools` → ③ `unmatched`(`allow` 기본 / `deny`). 막힌 호출은 실행되지 않고 오류 도구 결과로 모델에 돌아가며, stderr에 `[task] blocked tool call: <도구> <인자> — policy_violation` 한 줄이 남습니다.
+
+지금 정책: 정책 밖은 거부, `read` 허용, bash는 `ls`·`cat` 같은 읽기 명령만 허용하고 `rm`·`curl`·`sudo` 등은 거부, 쓰기는 `/work` 아래만.
+
+한계: bash는 첫 낱말만 보므로 `ls; rm -rf x`처럼 이어 붙인 명령은 거르지 못합니다. 그래서 정책은 둘째 벽이고, 실제 경계는 컨테이너입니다.
+
+`policy-prompt.txt`는 에이전트에게 정책 안팎의 호출을 시켜 보는 프롬프트입니다.
+
 ## 네트워크 허용 목록
 
 ```
