@@ -15,7 +15,7 @@
 | 5 | Hook trait abort signal 인자 강제 | hook 무한 대기 | KernelHooks 시그니처 |
 | 6 | loop-side typestate single-flight | TOCTOU race | RunToken (IdleLoop/ActiveLoop) |
 | 7 | boundary task 패턴 | commits 막힘으로 kernel hang | loop 권장 패턴 |
-| 8 | Hook deadline + default decision | hook hang | StageCtx.config.hook_deadlines |
+| 8 | Hook deadline + default decision (권한 확인 `before_tool` 은 초과 시 막음) | hook hang | `KernelConfig.hook_deadline` / `permission_deadline` |
 | 9 | LLM/tool port timeout + cancel grace | 외부 호출 hang | LlmClient/Tool trait 시그니처 |
 | 10 | 모든 외부 의존 port trait | floor 1에 외부 코드 섞임 | 4 port: LlmClient, Tool, KernelHooks, Clock |
 
@@ -40,6 +40,7 @@ T(floor 1 한 turn 처리)
   + T(LLM stream)            ≤ llm_deadline
   + Σ T(도구 실행)            ≤ Σ tool_deadline
   + Σ T(hook)                 ≤ Σ hook_deadline
+  + Σ T(권한 확인)            ≤ Σ permission_deadline (None 이면 답할 때까지)
   + O(1) 내부 로직
 ```
 
@@ -71,6 +72,7 @@ T(floor 1 한 turn 처리)
 | 보장 | 메커니즘 |
 |---|---|
 | Hook이 deadline 안에 답함 | `tokio::time::timeout` + default decision |
+| 허락받지 못한 도구는 실행 안 함 | `permission_deadline` 초과 → `Blocked { PermissionTimeout }`. chat 앱은 `None` 으로 두고 사용자의 답을 기다림 |
 | 도구가 cancel signal honor함 | `CancellationToken` + grace period (안 honor 시 leak + 진행) |
 | LLM stream의 stopReason 정확성 | adapter 책임 |
 | transformContext 로직 정확성 | adapter/loop 책임 |

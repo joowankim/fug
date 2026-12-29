@@ -152,7 +152,7 @@ impl UnvalidatedCall {
 }
 impl ValidatedCall<Value> {
     pub async fn check_permission<C: CustomMsg>(
-        self, hooks: &dyn KernelHooks<C>, hook_ctx: &HookCtx<'_>, hook_deadline: Duration,
+        self, hooks: &dyn KernelHooks<C>, hook_ctx: &HookCtx<'_>, permission_deadline: Option<Duration>,
     ) -> Result<PermittedCall<Value>, ToolError>;
 }
 impl PermittedCall<Value> {

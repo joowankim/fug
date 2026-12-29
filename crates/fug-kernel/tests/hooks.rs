@@ -1,9 +1,9 @@
 //! Hook 결정점 (B6 before_tool / B8 should_stop) 의 *통합 경로* 회귀.
 //!
 //! 시나리오 ID 표:
-//! - **#13** `hooks_before_tool_timeout_falls_back_to_default_decision_and_run_continues`
-//!   — B6 hook timeout → default None 적용 → tool 정상 실행 (Stop variant 없음,
-//!   liveness 회귀).
+//! - **#13** `hooks_before_tool_timeout_blocks_tool_and_run_continues`
+//!   — 권한 확인 timeout → 도구를 막고 (`permission_timeout`) run 은 이어짐
+//!   (Stop variant 없음, liveness 회귀).
 //! - **#14** `hooks_should_stop_returns_hard_stop_after_turn` — B8 hook true →
 //!   `Stop::StopAfterTurn` (Hard) 발사.
 //!
@@ -18,10 +18,10 @@ use fug_kernel::{
 use fug_types::{AgentMessage, NoCustom, Stop};
 
 #[tokio::test(start_paused = true)]
-async fn hooks_before_tool_timeout_falls_back_to_default_decision_and_run_continues() {
+async fn hooks_before_tool_timeout_blocks_tool_and_run_continues() {
     // arrange — HangingHooks 의 before_tool 가 1 년 sleep. start_paused 의
-    // auto-advance 가 hook_deadline (5s default) 만큼 가상 시간 진행 → C3 의
-    // tokio::time::timeout 가 Err → unwrap_or_default = None → tool 정상 실행.
+    // auto-advance 가 permission_deadline (5s default) 만큼 가상 시간 진행 → C3 가
+    // 도구를 막고 오류 결과를 LLM 에 돌려줌.
     let llm = MultiTurnMockLlm::new(vec![tool_call_script(), no_tool_call_script()]);
     let (mut harness, _events_rx, _commits_rx) =
         StageHarness::with_hooks_and_llm(HangingHooks, llm);
@@ -29,8 +29,8 @@ async fn hooks_before_tool_timeout_falls_back_to_default_decision_and_run_contin
     let mut state: RunState<NoCustom> = RunState::new();
     let ctx = harness.ctx();
 
-    // act — Start. turn 1: tool call → C3 hook hang → deadline → default None →
-    // tool executes → B6 commit. turn 2: no tool → Stop::NoToolCalls.
+    // act — Start. turn 1: tool call → C3 hook hang → deadline → 막음 → B6 commit.
+    // turn 2: no tool → Stop::NoToolCalls.
     let outcome = run_a_pipeline(
         &mut state,
         &ctx,
@@ -42,14 +42,14 @@ async fn hooks_before_tool_timeout_falls_back_to_default_decision_and_run_contin
 
     // assert — outcome 도착 (liveness: hook hang 이 run 막지 못함).
     assert!(matches!(outcome.stop_reason, Stop::NoToolCalls));
-    // tool 정상 실행 회귀 — toolResult 메시지 transcript 에 등장.
-    let has_tool_result = outcome
-        .final_messages
-        .iter()
-        .any(|c| matches!(c.get(), AgentMessage::ToolResult(_)));
+    // 도구 미실행 회귀 — toolResult 가 permission_timeout 오류.
+    let is_blocked = outcome.final_messages.iter().any(|c| {
+        matches!(c.get(), AgentMessage::ToolResult(r)
+            if r.is_error && r.details.contains("permission_timeout"))
+    });
     assert!(
-        has_tool_result,
-        "before_tool timeout → default None 적용 후 tool 실행 회귀 부재. final_messages: {:?}",
+        is_blocked,
+        "before_tool timeout 인데 도구가 막히지 않음. final_messages: {:?}",
         outcome
             .final_messages
             .iter()

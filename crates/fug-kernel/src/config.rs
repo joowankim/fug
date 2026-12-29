@@ -17,6 +17,10 @@ pub const DEFAULT_LLM_DEADLINE: Duration = Duration::from_secs(60);
 /// *짧게* 잡아 hang 시 default 결정으로 빠르게 진행.
 pub const DEFAULT_HOOK_DEADLINE: Duration = Duration::from_secs(5);
 
+/// `KernelConfig::new` 의 `permission_deadline` 디폴트 — 자동으로 결정하는 권한
+/// 확인 기준. 사람에게 묻는 쪽은 `None` 으로 바꿔 답을 기다린다.
+pub const DEFAULT_PERMISSION_DEADLINE: Duration = Duration::from_secs(5);
+
 /// `KernelConfig::new` 의 `cancel_grace_period` 디폴트 — abort 후 도구가
 /// cleanup 마치는 데 허용하는 grace.
 pub const DEFAULT_CANCEL_GRACE_PERIOD: Duration = Duration::from_secs(5);
@@ -63,8 +67,10 @@ pub enum ToolExecutionMode {
 /// # 필드 의미
 ///
 /// - `llm_deadline`: LLM stream 한 turn 의 최대 대기 시간 (defensive-design 추가 9).
-/// - `hook_deadline`: 모든 hook 한 호출의 최대 대기 시간 — hang 시 default
-///   결정으로 진행 (defensive-design 추가 8).
+/// - `hook_deadline`: `before_tool` 을 뺀 hook 한 호출의 최대 대기 시간 — hang 시
+///   default 결정으로 진행 (defensive-design 추가 8).
+/// - `permission_deadline`: `before_tool` 한 호출의 최대 대기 시간 — 초과 시 도구를
+///   *막는다*. `None` 이면 답이 오거나 cancel 될 때까지 기다린다.
 /// - `cancel_grace_period`: abort 후 도구가 cleanup 할 수 있는 grace period
 ///   (defensive-design 추가 9).
 /// - `tool_deadline`: tool execute 한 호출의 최대 대기 시간 — 초과 시 future
@@ -87,8 +93,12 @@ pub enum ToolExecutionMode {
 pub struct KernelConfig {
     /// LLM stream 한 turn 의 최대 대기 시간.
     pub llm_deadline: Duration,
-    /// 모든 hook 한 호출의 최대 대기 시간 — hang 시 default 결정으로 진행.
+    /// `before_tool` 을 뺀 hook 한 호출의 최대 대기 시간 — hang 시 default 결정으로 진행.
     pub hook_deadline: Duration,
+    /// `before_tool` (권한 확인) 한 호출의 최대 대기 시간. 초과 시
+    /// `BlockReason::PermissionTimeout` 으로 막는다. `None` 이면 시간 제한 없이
+    /// 기다리고, cancel 로만 멈춘다.
+    pub permission_deadline: Option<Duration>,
     /// abort 후 도구의 cleanup grace period.
     pub cancel_grace_period: Duration,
     /// tool execute 한 호출의 최대 대기 시간 — C4 Tool-Stage 가 enforce.
@@ -122,6 +132,7 @@ pub struct KernelConfig {
 
 impl KernelConfig {
     /// 모듈 상수 (`DEFAULT_LLM_DEADLINE` / `DEFAULT_HOOK_DEADLINE` /
+    /// `DEFAULT_PERMISSION_DEADLINE` /
     /// `DEFAULT_CANCEL_GRACE_PERIOD` / `DEFAULT_TOOL_DEADLINE` /
     /// `DEFAULT_TOOL_EXECUTION`) 로 생성. `model` / `max_tokens` 는 `None`
     /// default — *driver 명시 책임* 자리.
@@ -133,6 +144,7 @@ impl KernelConfig {
         Self {
             llm_deadline: DEFAULT_LLM_DEADLINE,
             hook_deadline: DEFAULT_HOOK_DEADLINE,
+            permission_deadline: Some(DEFAULT_PERMISSION_DEADLINE),
             cancel_grace_period: DEFAULT_CANCEL_GRACE_PERIOD,
             tool_deadline: DEFAULT_TOOL_DEADLINE,
             default_tool_execution: DEFAULT_TOOL_EXECUTION,
@@ -163,6 +175,10 @@ mod tests {
         // assert
         assert_eq!(DEFAULT_LLM_DEADLINE, actual.llm_deadline);
         assert_eq!(DEFAULT_HOOK_DEADLINE, actual.hook_deadline);
+        assert_eq!(
+            Some(DEFAULT_PERMISSION_DEADLINE),
+            actual.permission_deadline
+        );
         assert_eq!(DEFAULT_CANCEL_GRACE_PERIOD, actual.cancel_grace_period);
         assert_eq!(DEFAULT_TOOL_DEADLINE, actual.tool_deadline);
     }

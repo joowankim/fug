@@ -118,6 +118,8 @@ pub enum CancelSafety {
 pub enum BlockReason {
     UserDenied,
     PolicyViolation,
+    /// 권한 확인이 제한 시간 안에 끝나지 않음. 허락받지 못한 호출이므로 막는다.
+    PermissionTimeout,
 }
 
 impl BlockReason {
@@ -139,11 +141,13 @@ impl BlockReason {
     ///
     /// assert_eq!("user_denied", BlockReason::UserDenied.as_kind());
     /// assert_eq!("policy_violation", BlockReason::PolicyViolation.as_kind());
+    /// assert_eq!("permission_timeout", BlockReason::PermissionTimeout.as_kind());
     /// ```
     pub fn as_kind(&self) -> &'static str {
         match self {
             BlockReason::UserDenied => "user_denied",
             BlockReason::PolicyViolation => "policy_violation",
+            BlockReason::PermissionTimeout => "permission_timeout",
         }
     }
 }
