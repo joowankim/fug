@@ -134,6 +134,7 @@ generic policy (b)는 generic 폭발, typed registry (c)는 동일.
 pub struct KernelConfig {
     pub llm_deadline: Duration,                    // 추가 9
     pub hook_deadline: Duration,                    // 추가 8 (단일 — per-hook 분리는 후속)
+    pub permission_deadline: Option<Duration>,      // before_tool 전용 — 초과 시 막음, None = 답할 때까지
     pub cancel_grace_period: Duration,              // 추가 9
     pub tool_deadline: Duration,                    // 추가 9 (ζ-5a)
     pub default_tool_execution: ToolExecutionMode,  // ζ-5b — Sequential | Parallel

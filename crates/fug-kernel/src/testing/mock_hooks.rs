@@ -83,9 +83,9 @@ impl KernelHooks<NoCustom> for BlockBeforeToolHooks {
     }
 }
 
-/// `before_tool` 이 *영원히 sleep* — `hook_deadline` 초과 시뮬용. `tokio::test
+/// `before_tool` 이 *영원히 sleep* — `permission_deadline` 초과 시뮬용. `tokio::test
 /// (start_paused = true)` + `tokio::time::advance(deadline + 1ms)` 패턴으로
-/// deadline 발동 시 *default decision (None = 허용)* 적용을 회귀. wall-clock
+/// deadline 발동 시 도구가 *막히는지* 회귀. wall-clock
 /// 소비 없음.
 pub struct HangingHooks;
 
@@ -110,6 +110,6 @@ impl KernelHooks<NoCustom> for HangingHooks {
     ) -> Option<BlockReason> {
         // 1 년 sleep — start_paused + advance 로 deadline 초과 시뮬.
         tokio::time::sleep(Duration::from_secs(365 * 24 * 3600)).await;
-        unreachable!("HangingHooks::before_tool must be cut off by hook_deadline")
+        unreachable!("HangingHooks::before_tool must be cut off by permission_deadline")
     }
 }

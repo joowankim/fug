@@ -6,6 +6,7 @@
 //! 전* 자리라 warning 을 stderr 로 안전 출력.
 
 use fug_jsonl_persister::JsonlPersister;
+use fug_kernel::KernelConfig;
 use fug_loop::chat::{ChatToolRegistry, CompactingBehavior, IdleChat, QuitBehavior};
 use fug_types::{AgentMessage, Committed, NoCustom, SessionId};
 
@@ -242,12 +243,21 @@ struct IdleParams {
     resume_prompts: Vec<Committed<AgentMessage<NoCustom>>>,
 }
 
+/// 채팅의 권한은 사람이 정한다 — 답이 늦어도 커널이 대신 결정하지 않도록
+/// `permission_deadline` 을 없앤다. 기다리는 동안은 거절이나 abort 로 멈춘다.
+fn chat_kernel_config() -> KernelConfig {
+    let mut config = KernelConfig::new();
+    config.permission_deadline = None;
+    config
+}
+
 async fn build_idle(params: IdleParams) -> IdleChat<NoCustom> {
     // FUG-48 / FUG-51 — `.model(...)` + `.max_tokens(...)` 편의 chain 진입.
     // Anthropic Messages API 의 max_tokens *required* — pick_max_tokens 가
     // CLI > config > DEFAULT_MAX_TOKENS fallback 보장.
     let mut builder = IdleChat::<NoCustom>::builder()
         .llm(params.llm)
+        .config(chat_kernel_config())
         .behavior(params.behavior)
         .tools(params.tools)
         .model(params.model)
@@ -284,6 +294,11 @@ fn build_chat_tool_registry(no_default_tools: bool) -> ChatToolRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_kernel_config_waits_for_the_user_to_answer_permission() {
+        assert_eq!(None, chat_kernel_config().permission_deadline);
+    }
 
     #[test]
     fn build_chat_tool_registry_default_registers_four_tools() {

@@ -287,7 +287,7 @@ C2~C4 transition 메서드는 *self 소비* — 건너뛴 호출이 컴파일 �
 
 #### C3. before_hook
 - **역할**: 권한 hook 호출.
-- **강제 invariant**: I9 typestate (Validated → Permitted), 추가 8 (`hook_deadline`), 추가 5 (cancel branch).
+- **강제 invariant**: I9 typestate (Validated → Permitted), 추가 8 (`permission_deadline` — 초과 시 막음, `None` 이면 답할 때까지 기다림), 추가 5 (cancel branch).
 - **반환**: `Result<PermittedCall<Value>, ToolError>` (실패는 `Blocked { reason }` 또는 `Cancelled`).
 
 #### C4. execute

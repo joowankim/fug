@@ -218,7 +218,7 @@ async fn run_success_track<C: CustomMsg>(
     let tool_name = tool.name();
     let validated = call.validate(tool)?; // C2
     let permitted = validated
-        .check_permission(ctx.hooks, &hook_ctx, ctx.config.hook_deadline)
+        .check_permission(ctx.hooks, &hook_ctx, ctx.config.permission_deadline)
         .await?; // C3
     let details = permitted
         .execute(
